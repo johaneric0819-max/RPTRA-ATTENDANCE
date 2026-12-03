@@ -1,0 +1,462 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum RoleCode {
+  SUPER_ADMIN
+  ADMIN_RPTRA
+  KOORDINATOR_PJLP
+  PEGAWAI_PJLP
+}
+
+enum Gender {
+  LAKI_LAKI
+  PEREMPUAN
+}
+
+enum EmployeeStatus {
+  AKTIF
+  NONAKTIF
+}
+
+enum PunchType {
+  CHECK_IN
+  CHECK_OUT
+}
+
+enum QRTokenScope {
+  BOTH
+  CHECK_IN
+  CHECK_OUT
+}
+
+enum AttendanceStatus {
+  HADIR
+  TERLAMBAT
+  LIBUR
+  TIDAK_HADIR
+  IZIN
+  SAKIT
+  CUTI
+}
+
+enum LocationValidationStatus {
+  VALID
+  OFFSITE
+  OUT_OF_RADIUS
+  LOW_ACCURACY
+  SUSPICIOUS
+  CORRECTED
+}
+
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum NotificationStatus {
+  PENDING
+  SENT
+  FAILED
+}
+
+enum NotificationType {
+  CHECK_IN
+  CHECK_OUT
+  TEST
+  ALERT
+}
+
+enum LogSeverity {
+  INFO
+  WARNING
+  CRITICAL
+}
+
+model Role {
+  id          String   @id @default(uuid())
+  code        RoleCode @unique
+  name        String
+  description String?
+  users       User[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model User {
+  id                   String                 @id @default(uuid())
+  username             String                 @unique
+  email                String?                @unique
+  passwordHash         String
+  roleId               String
+  role                 Role                   @relation(fields: [roleId], references: [id])
+  rptraId              String?
+  rptra                RPTRA?                 @relation("UserManagedRptra", fields: [rptraId], references: [id], onDelete: SetNull)
+  isActive             Boolean                @default(true)
+  sessionVersion       Int                    @default(1)
+  failedLoginAttempts  Int                    @default(0)
+  lockedUntil          DateTime?
+  lastLoginAt          DateTime?
+  resetTokenHash       String?
+  resetTokenExpiresAt  DateTime?
+  employee             Employee?
+  sessions             Session[]
+  activityLogs         ActivityLog[]
+  createdQrTokens      QRCodeToken[]
+  requestedCorrections AttendanceCorrection[] @relation("CorrectionRequestedBy")
+  approvedCorrections  AttendanceCorrection[] @relation("CorrectionApprovedBy")
+  createdAt            DateTime               @default(now())
+  updatedAt            DateTime               @updatedAt
+
+  @@index([roleId])
+  @@index([rptraId])
+  @@index([isActive])
+}
+
+model Session {
+  id        String    @id @default(uuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  ipAddress String?
+  userAgent String?
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model RPTRA {
+  id             String                 @id @default(uuid())
+  code           String                 @unique
+  name           String
+  address        String
+  kelurahan      String?
+  kecamatan      String?
+  kota           String?                @default("Jakarta")
+  telegramChatId String?
+  isActive       Boolean                @default(true)
+  locations      RPTRALocation[]
+  employees      Employee[]
+  managers       User[]                 @relation("UserManagedRptra")
+  qrTokens       QRCodeToken[]
+  attendances    Attendance[]
+  schedules      WorkSchedule[]
+  holidays       Holiday[]
+  notifications  TelegramNotification[]
+  createdAt      DateTime               @default(now())
+  updatedAt      DateTime               @updatedAt
+
+  @@index([isActive])
+  @@index([name])
+}
+
+model RPTRALocation {
+  id           String        @id @default(uuid())
+  rptraId      String
+  rptra        RPTRA         @relation(fields: [rptraId], references: [id], onDelete: Cascade)
+  label        String        @default("Titik Utama RPTRA")
+  address      String?
+  latitude     Float
+  longitude    Float
+  radiusMeters Int           @default(50)
+  isPrimary    Boolean       @default(true)
+  isActive     Boolean       @default(true)
+  qrTokens     QRCodeToken[]
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  @@index([rptraId])
+  @@index([isActive])
+}
+
+model Employee {
+  id              String                 @id @default(uuid())
+  userId          String                 @unique
+  user            User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  rptraId         String
+  rptra           RPTRA                  @relation(fields: [rptraId], references: [id])
+  coordinatorName String?
+  fullName        String
+  employeeCode    String?                @unique
+  nik             String                 @unique
+  phone           String?
+  email           String?
+  address         String?
+  gender          Gender?
+  position        String                 @default("Pengelola RPTRA")
+  status          EmployeeStatus         @default(AKTIF)
+  photoUrl        String?
+  attendances     Attendance[]
+  punches         AttendancePunch[]
+  qrUsages        QRCodeUsage[]
+  corrections     AttendanceCorrection[]
+  createdAt       DateTime               @default(now())
+  updatedAt       DateTime               @updatedAt
+
+  @@index([rptraId])
+  @@index([status])
+  @@index([fullName])
+}
+
+model QRCodeToken {
+  id                  String         @id @default(uuid())
+  rptraId             String
+  rptra               RPTRA          @relation(fields: [rptraId], references: [id], onDelete: Cascade)
+  locationId          String?
+  location            RPTRALocation? @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  tokenHash           String         @unique
+  encryptedToken      String
+  label               String
+  scope               QRTokenScope   @default(BOTH)
+  expiresAt           DateTime
+  maxUses             Int?
+  usedCount           Int            @default(0)
+  isSingleUse         Boolean        @default(false)
+  isActive            Boolean        @default(true)
+  createdById         String?
+  createdBy           User?          @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  usages              QRCodeUsage[]
+  checkInAttendances  Attendance[]   @relation("CheckInQrToken")
+  checkOutAttendances Attendance[]   @relation("CheckOutQrToken")
+  createdAt           DateTime       @default(now())
+
+  @@index([rptraId])
+  @@index([expiresAt])
+  @@index([isActive])
+}
+
+model QRCodeUsage {
+  id             String      @id @default(uuid())
+  qrTokenId      String
+  qrToken        QRCodeToken @relation(fields: [qrTokenId], references: [id], onDelete: Cascade)
+  employeeId     String
+  employee       Employee    @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  attendanceDate String
+  punchType      PunchType
+  usedAt         DateTime    @default(now())
+
+  @@unique([qrTokenId, employeeId, attendanceDate, punchType])
+  @@index([employeeId])
+}
+
+model Attendance {
+  id             String           @id @default(uuid())
+  employeeId     String
+  employee       Employee         @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  rptraId        String
+  rptra          RPTRA            @relation(fields: [rptraId], references: [id])
+  attendanceDate String // Format: YYYY-MM-DD (Asia/Jakarta WIB)
+  status         AttendanceStatus @default(HADIR)
+  lateMinutes    Int              @default(0)
+  shiftType      String?
+  isHoliday      Boolean          @default(false)
+  holidayConfirmed Boolean        @default(false)
+  leaveProofPath     String?
+  leaveProofMimeType String?
+  leaveProofName     String?
+  isOffsite          Boolean          @default(false)
+  checkInSelfiePath  String?
+  checkInSelfieMimeType String?
+  checkInSelfieName  String?
+  checkOutSelfiePath String?
+  checkOutSelfieMimeType String?
+  checkOutSelfieName String?
+
+  checkInAt             DateTime?
+  checkInLat            Float?
+  checkInLng            Float?
+  checkInAccuracy       Float?
+  checkInDistance       Float?
+  checkInQrTokenId      String?
+  checkInQrToken        QRCodeToken?              @relation("CheckInQrToken", fields: [checkInQrTokenId], references: [id], onDelete: SetNull)
+  checkInLocationStatus LocationValidationStatus?
+  checkInDeviceInfo     String?
+
+  checkOutAt             DateTime?
+  checkOutLat            Float?
+  checkOutLng            Float?
+  checkOutAccuracy       Float?
+  checkOutDistance       Float?
+  checkOutQrTokenId      String?
+  checkOutQrToken        QRCodeToken?              @relation("CheckOutQrToken", fields: [checkOutQrTokenId], references: [id], onDelete: SetNull)
+  checkOutLocationStatus LocationValidationStatus?
+  checkOutDeviceInfo     String?
+
+  isSuspicious     Boolean @default(false)
+  suspiciousReason String?
+  isCorrected      Boolean @default(false)
+  notes            String?
+
+  punches       AttendancePunch[]
+  corrections   AttendanceCorrection[]
+  notifications TelegramNotification[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([employeeId, attendanceDate])
+  @@index([rptraId, attendanceDate])
+  @@index([attendanceDate])
+  @@index([status])
+  @@index([isSuspicious])
+}
+
+model AttendancePunch {
+  id             String                   @id @default(uuid())
+  attendanceId   String
+  attendance     Attendance               @relation(fields: [attendanceId], references: [id], onDelete: Cascade)
+  employeeId     String
+  employee       Employee                 @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  attendanceDate String
+  punchType      PunchType
+  punchedAt      DateTime
+  latitude       Float
+  longitude      Float
+  accuracy       Float
+  distanceMeters Float
+  locationStatus LocationValidationStatus
+  qrTokenId      String?
+  ipAddress      String?
+  userAgent      String?
+  createdAt      DateTime                 @default(now())
+
+  @@unique([employeeId, attendanceDate, punchType])
+  @@index([attendanceId])
+  @@index([attendanceDate])
+}
+
+model AttendanceCorrection {
+  id                 String           @id @default(uuid())
+  attendanceId       String
+  attendance         Attendance       @relation(fields: [attendanceId], references: [id], onDelete: Cascade)
+  employeeId         String
+  employee           Employee         @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  requestedById      String
+  requestedBy        User             @relation("CorrectionRequestedBy", fields: [requestedById], references: [id])
+  approvedById       String?
+  approvedBy         User?            @relation("CorrectionApprovedBy", fields: [approvedById], references: [id])
+  previousStatus     AttendanceStatus
+  newStatus          AttendanceStatus
+  previousCheckInAt  DateTime?
+  newCheckInAt       DateTime?
+  previousCheckOutAt DateTime?
+  newCheckOutAt      DateTime?
+  reason             String
+  approvalStatus     ApprovalStatus   @default(PENDING)
+  approvalNote       String?
+  approvedAt         DateTime?
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+
+  @@index([attendanceId])
+  @@index([employeeId])
+  @@index([approvalStatus])
+}
+
+model WorkSchedule {
+  id               String   @id @default(uuid())
+  rptraId          String?
+  rptra            RPTRA?   @relation(fields: [rptraId], references: [id], onDelete: Cascade)
+  name             String
+  workDays         Int[]    @default([1, 2, 3, 4, 5, 6]) // 1=Mon ... 7=Sun
+  checkInStart     String   @default("06:00") // WIB HH:mm
+  checkInDeadline  String   @default("08:00") // WIB HH:mm
+  lateToleranceMin Int      @default(0)
+  checkOutTime     String   @default("16:00") // WIB HH:mm
+  isDefault        Boolean  @default(false)
+  isActive         Boolean  @default(true)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([rptraId])
+  @@index([isDefault])
+}
+
+model Holiday {
+  id          String   @id @default(uuid())
+  date        String // YYYY-MM-DD (WIB)
+  name        String
+  description String?
+  isNational  Boolean  @default(true)
+  rptraId     String?
+  rptra       RPTRA?   @relation(fields: [rptraId], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now())
+
+  @@unique([date, rptraId])
+  @@index([date])
+}
+
+model TelegramSetting {
+  id               String    @id @default(uuid())
+  botName          String    @default("Absensi PJLP RPTRA Bot")
+  defaultChatId    String?
+  isEnabled        Boolean   @default(true)
+  notifyCheckIn    Boolean   @default(true)
+  notifyCheckOut   Boolean   @default(true)
+  notifySuspicious Boolean   @default(true)
+  lastConnectedAt  DateTime?
+  lastStatus       String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+}
+
+model TelegramNotification {
+  id                String             @id @default(uuid())
+  attendanceId      String?
+  attendance        Attendance?        @relation(fields: [attendanceId], references: [id], onDelete: SetNull)
+  rptraId           String?
+  rptra             RPTRA?             @relation(fields: [rptraId], references: [id], onDelete: SetNull)
+  type              NotificationType
+  idempotencyKey    String             @unique
+  chatId            String
+  messageText       String
+  status            NotificationStatus @default(PENDING)
+  attempts          Int                @default(0)
+  maxAttempts       Int                @default(3)
+  lastError         String?
+  telegramMessageId String?
+  sentAt            DateTime?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+
+  @@index([status])
+  @@index([attendanceId])
+  @@index([createdAt])
+}
+
+model ActivityLog {
+  id          String      @id @default(uuid())
+  userId      String?
+  user        User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
+  username    String?
+  action      String
+  category    String
+  severity    LogSeverity @default(INFO)
+  description String
+  ipAddress   String?
+  userAgent   String?
+  metadata    Json?
+  createdAt   DateTime    @default(now())
+
+  @@index([userId])
+  @@index([category])
+  @@index([severity])
+  @@index([createdAt])
+}
+
+model SystemSetting {
+  id          String   @id @default(uuid())
+  key         String   @unique
+  value       String
+  description String?
+  updatedAt   DateTime @updatedAt
+}

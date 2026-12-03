@@ -1,0 +1,47 @@
+{
+  "name": "absensi-pjlp-rptra",
+  "version": "1.0.0",
+  "private": true,
+  "description": "ABSENSI DIGITAL PJLP RPTRA - Sistem Absensi Digital Berbasis QR Code, GPS, dan Telegram Bot",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "next lint",
+    "prisma:generate": "prisma generate",
+    "prisma:migrate": "prisma migrate dev",
+    "prisma:deploy": "prisma migrate deploy",
+    "prisma:seed": "node prisma/seed.js",
+    "prisma:studio": "prisma studio"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.1184.0",
+    "@aws-sdk/s3-request-presigner": "^3.1184.0",
+    "@neon/config": "^1.14.16",
+    "@neon/env": "^2.1.19",
+    "@prisma/client": "^6.5.0",
+    "bcryptjs": "^2.4.3",
+    "dotenv": "^18.0.10",
+    "exceljs": "^4.4.0",
+    "framer-motion": "^11.18.2",
+    "jose": "^5.10.0",
+    "jsqr": "^1.4.0",
+    "lucide-react": "^0.475.0",
+    "next": "^15.2.4",
+    "qrcode": "^1.5.4",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "recharts": "^2.15.1"
+  },
+  "devDependencies": {
+    "autoprefixer": "^10.4.20",
+    "eslint": "^9",
+    "eslint-config-next": "^15.2.4",
+    "postcss": "^8.5.3",
+    "prisma": "^6.5.0",
+    "tailwindcss": "^3.4.17"
+  },
+  "prisma": {
+    "seed": "node prisma/seed.js"
+  }
+}

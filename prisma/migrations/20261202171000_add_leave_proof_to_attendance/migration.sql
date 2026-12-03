@@ -1,0 +1,4 @@
+ALTER TABLE "Attendance"
+ADD COLUMN IF NOT EXISTS "leaveProofPath" TEXT,
+ADD COLUMN IF NOT EXISTS "leaveProofMimeType" TEXT,
+ADD COLUMN IF NOT EXISTS "leaveProofName" TEXT;
